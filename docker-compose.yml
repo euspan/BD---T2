@@ -1,0 +1,55 @@
+networks:
+  redis-net:
+    driver: bridge
+
+services:
+  # ─────────────────────────────────────────
+  # FASE 01 — Redis
+  # ─────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - redis-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ─────────────────────────────────────────
+  # FASE 01 — API (FastAPI)
+  # ─────────────────────────────────────────
+  api:
+    build:
+      context: ./api
+    container_name: api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - redis-net
+
+  # ─────────────────────────────────────────
+  # FASE 01 — Worker (consumer de fila)
+  # ─────────────────────────────────────────
+  worker:
+    build:
+      context: ./worker
+    container_name: worker
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - redis-net
